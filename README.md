@@ -1,221 +1,94 @@
-# 🚀 AI-Powered Stock Market Dashboard
+# 📈 AI-Driven Financial Market Analytics & Prediction Platform
 
-[![Python](https://img.shields.io/badge/Python-3.8%2B-blue)](https://www.python.org/)
-[![Streamlit](https://img.shields.io/badge/Streamlit-1.28%2B-red)](https://streamlit.io/)
-[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![GitHub Stars](https://img.shields.io/github/stars/erikthiart/ai-stock-dashboard)](https://github.com/erikthiart/ai-stock-dashboard)
+An advanced, production-level fintech dashboard for real-time stock market intelligence, technical analysis, and predictive modeling. This platform leverages Machine Learning and Time-Series Forecasting to provide actionable insights for investors and analysts.
 
-> **Professional-grade stock analysis with machine learning predictions and real-time technical indicators**
+---
 
-A comprehensive, AI-powered stock market dashboard that combines advanced technical analysis, machine learning price predictions, and intelligent market insights in a beautiful, interactive interface.
+## 🚀 Key Features
 
-![Main Dashboard](screenshots/main_dashboard.jpg)
+### 1. **Live Market Intelligence**
+- **Real-time Data:** Fetches live stock data using `yfinance`.
+- **Advanced Technical Analysis:** Interactive charts with Bollinger Bands, RSI, MACD, ATR, and SMA (20/50).
+- **Core Metrics:** Real-time tracking of Price, Volume, Market Cap, and 52-week ranges.
 
-## ✨ Features
+### 2. **AI & Machine Learning Predictions**
+- **Price Prediction:** Uses a Random Forest Regressor trained on 10+ engineered features (Momentum, Volatility, Trends).
+- **Evaluation Metrics:** Displays professional-grade metrics including **MAE (Mean Absolute Error)**, **RMSE (Root Mean Squared Error)**, and **R² Score**.
+- **Feature Importance:** Visualizes the key technical drivers behind the AI's predictions.
 
-### 🤖 **Artificial Intelligence**
-- **Machine Learning Price Prediction** - Random Forest model with 30+ technical features
-- **AI Market Analysis** - Natural language insights based on technical indicators
-- **Feature Importance Analysis** - Understand what drives price movements
-- **Model Performance Metrics** - Train/test accuracy with confidence levels
+### 3. **Time-Series Forecasting (Prophet)**
+- **5-Day Projections:** Integrated **Facebook Prophet** model for robust time-series forecasting.
+- **Confidence Intervals:** Interactive visualizations showing projected price trends and uncertainty ranges.
 
-### 📈 **Advanced Technical Analysis**
-- **Professional Charts** - Multi-panel candlestick charts with technical overlays
-- **20+ Technical Indicators** - RSI, MACD, Bollinger Bands, Moving Averages, Stochastic
-- **Volume Analysis** - Volume trends and confirmation signals
-- **Performance Metrics** - Sharpe ratio, volatility, maximum drawdown
+### 4. **Portfolio Optimization**
+- **Markowitz Optimization:** Implements Modern Portfolio Theory to calculate the **Efficient Frontier**.
+- **Asset Allocation:** Suggests optimal weights for a multi-stock portfolio based on the **Maximum Sharpe Ratio**.
+- **Interactive Simulation:** Visualizes 2,000 simulated portfolios for risk-vs-reward analysis.
 
-### 🎯 **Real-Time Data**
-- **Live Stock Data** - Real-time prices from Yahoo Finance
-- **Multiple Timeframes** - 1M to 5Y analysis periods
-- **Popular Stock Presets** - Quick access to FAANG+ stocks
-- **Custom Symbol Input** - Analyze any publicly traded stock
+### 5. **Financial Risk Analytics**
+- **Risk Metrics:** Calculates **Sortino Ratio**, **Annualized Return**, and **Volatility**.
+- **Value at Risk (VaR):** Displays 95% confidence VaR to estimate potential portfolio losses.
 
-### 🎨 **Professional Interface**
-- **Dark Theme** - Easy on the eyes for extended analysis
-- **Responsive Design** - Works perfectly on desktop and mobile
-- **Interactive Charts** - Zoom, pan, and explore data
-- **Organized Tabs** - Clean separation of different analysis types
+### 6. **Sentiment Analysis**
+- **Live News Feed:** Fetches recent headlines for any ticker.
+- **NLP Sentiment Engine:** Uses **VADER** and **TextBlob** to categorize news as Positive, Neutral, or Negative with subjectivity scoring.
 
-![Technical Analysis](screenshots/technical_analysis.jpg)
+---
 
-## 🚀 Quick Start
+## 🛠️ Technology Stack
+- **Dashboard:** [Streamlit](https://streamlit.io/)
+- **Data Engine:** [yfinance](https://pypi.org/project/yfinance/)
+- **Machine Learning:** [Scikit-Learn](https://scikit-learn.org/)
+- **Forecasting:** [Facebook Prophet](https://facebook.github.io/prophet/)
+- **Visualization:** [Plotly](https://plotly.com/python/)
+- **Portfolio Math:** [PyPortfolioOpt](https://pyportfolioopt.readthedocs.io/), [SciPy](https://scipy.org/)
+- **NLP:** [VADER Sentiment](https://github.com/cjhutto/vaderSentiment), [TextBlob](https://textblob.readthedocs.io/)
 
-### Prerequisites
+---
 
+## ⚙️ Setup & Installation
+
+### 1. Prerequisites
+- Python 3.9 or higher installed.
+
+### 2. Clone the Repository
 ```bash
-Python 3.8 or higher
-```
-
-### Installation
-
-1. **Clone the repository**
-```bash
-git clone https://github.com/erikthiart/ai-stock-dashboard.git
+git clone https://github.com/ErikThiart/ai-stock-dashboard.git
 cd ai-stock-dashboard
 ```
 
-2. **Install dependencies**
+### 3. Setup Virtual Environment (Recommended)
+```bash
+python -m venv venv
+# On Windows:
+.\venv\Scripts\activate
+# On Mac/Linux:
+source venv/bin/activate
+```
+
+### 4. Install Dependencies
 ```bash
 pip install -r requirements.txt
 ```
 
-3. **Run the application**
+### 5. Database Setup (Short Note)
+This project **does not require a traditional SQL/NoSQL database**. It utilizes:
+- **Live APIs:** Dynamic fetching via `yfinance`.
+- **Local Caching:** Uses `@st.cache_data` for high-performance data persistence during an active session, reducing API call overhead and improving responsiveness.
+
+---
+
+## 🖥️ How to Run Locally
+
+Once dependencies are installed, start the dashboard using the following command:
+
 ```bash
 streamlit run stock_dashboard.py
 ```
 
-4. **Open your browser**
-```
-Navigate to http://localhost:8501
-```
-
-![ML Predictions](screenshots/ml_predictions.jpg)
-
-## 📦 Dependencies
-
-```
-streamlit>=1.28.0
-yfinance>=0.2.18
-pandas>=1.5.0
-numpy>=1.24.0
-plotly>=5.15.0
-scikit-learn>=1.3.0
-```
-
-## 🎮 How to Use
-
-### 1. **Select Your Stock**
-- Choose from popular presets (Apple, Tesla, Google, etc.)
-- Or enter any stock symbol manually
-- Select your preferred analysis timeframe
-
-### 2. **Explore the Analysis**
-- **Main Dashboard**: Key metrics and price changes
-- **Technical Charts**: Advanced multi-panel analysis
-- **Performance**: Risk metrics and cumulative returns
-- **AI Predictions**: Machine learning price forecasts
-- **Market Analysis**: AI-generated insights
-
-### 3. **Understand the Insights**
-- 🟢 **Green indicators**: Bullish signals
-- 🔴 **Red indicators**: Bearish signals  
-- 🟡 **Yellow indicators**: Neutral/mixed signals
-- ⚠️ **Warning indicators**: Overbought/oversold conditions
-
-![Performance Metrics](screenshots/performance_metrics.jpg)
-
-## 🧠 Machine Learning Model
-
-Our AI uses a **Random Forest Regressor** trained on 30+ features including:
-
-- **Price-based features**: Returns, volatility, price changes
-- **Technical indicators**: RSI, MACD, moving averages
-- **Volume features**: Volume ratios and trends  
-- **Lag features**: Historical price and volume data
-- **Statistical features**: Rolling means and standard deviations
-
-**Model Performance:**
-- Real-time training on historical data
-- Cross-validation with train/test splits
-- Feature importance analysis
-- Confidence metrics displayed
-
-![AI Analysis](screenshots/ai_analysis.jpg)
-
-## 📊 Technical Indicators
-
-| Indicator | Purpose | Interpretation |
-|-----------|---------|----------------|
-| **RSI** | Momentum | >70 Overbought, <30 Oversold |
-| **MACD** | Trend | Signal line crossovers |
-| **Bollinger Bands** | Volatility | Price vs. bands position |
-| **Moving Averages** | Trend | Price vs. MA relationships |
-| **Stochastic** | Momentum | %K and %D oscillator |
-| **Volume** | Confirmation | Volume vs. average ratios |
-
-## 🎯 Use Cases
-
-### 📈 **For Traders**
-- Quick technical analysis of any stock
-- AI-powered price predictions for next trading day
-- Volume confirmation signals
-- Multiple timeframe analysis
-
-### 💼 **For Investors**
-- Long-term performance metrics
-- Risk assessment (volatility, drawdown)
-- Company fundamental information
-- Market trend analysis
-
-### 🎓 **For Learning**
-- Understanding technical indicators
-- Machine learning in finance
-- Market behavior patterns
-- Professional chart analysis
-
-![Company Info](screenshots/company_info.jpg)
-
-## ⚠️ Disclaimer
-
-**This tool is for educational and informational purposes only.**
-
-- Not financial advice or investment recommendations
-- Past performance doesn't guarantee future results
-- Always do your own research before investing
-- Consider consulting with financial professionals
-- Markets involve risk and potential loss of capital
-
-## 🛠️ Technical Architecture
-
-```
-├── stock_dashboard.py      # Main application
-├── requirements.txt        # Dependencies
-├── README.md              # Documentation
-└── screenshots/           # UI screenshots
-    ├── main_dashboard.jpg
-    ├── technical_analysis.jpg
-    ├── ml_predictions.jpg
-    ├── performance_metrics.jpg
-    ├── ai_analysis.jpg
-    └── company_info.jpg
-```
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-## 📝 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🌟 Acknowledgments
-
-- **Yahoo Finance** for providing free stock data
-- **Streamlit** for the amazing web framework
-- **Plotly** for interactive visualizations
-- **scikit-learn** for machine learning capabilities
-
-## 📞 Support
-
-If you find this project helpful, please give it a ⭐ on GitHub!
-
-For questions or issues:
-- Open an [Issue](https://github.com/erikthiart/ai-stock-dashboard/issues)
+After running, the dashboard will be available at `http://localhost:8501`.
 
 ---
 
-<div align="center">
-
-**Built with ❤️ and Python**
-
-[![GitHub](https://img.shields.io/badge/GitHub-100000?style=for-the-badge&logo=github&logoColor=white)](https://github.com/erikthiart)
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-0077B5?style=for-the-badge&logo=linkedin&logoColor=white)](https://linkedin.com/in/erikthiart)
-
-</div>
+## 📝 Disclaimer
+*This platform is provided for educational and informational purposes only. The analysis and predictions generated by this dashboard do not constitute financial advice. Trading in financial markets involves significant risk. Always consult with a certified financial advisor before making investment decisions.*

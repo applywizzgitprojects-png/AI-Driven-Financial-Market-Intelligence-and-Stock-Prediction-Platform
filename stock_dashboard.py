@@ -10,11 +10,18 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.preprocessing import StandardScaler
 from sklearn.model_selection import train_test_split
 import warnings
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from prophet import Prophet
+from textblob import TextBlob
+from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+from scipy.optimize import minimize
+import scipy.stats as stats
+
 warnings.filterwarnings('ignore')
 
 # Configure Streamlit page
 st.set_page_config(
-    page_title="AI Stock Market Dashboard",
+    page_title="Stock Market Intelligence Platform",
     page_icon="📈",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -25,7 +32,8 @@ class StockAnalyzer:
         self.scaler = StandardScaler()
         self.model = RandomForestRegressor(n_estimators=100, random_state=42)
         
-    def fetch_stock_data(self, symbol, period="1y"):
+    @st.cache_data
+    def fetch_stock_data(_self, symbol, period="1y"):
         """Fetch stock data with error handling"""
         try:
             stock = yf.Ticker(symbol)
@@ -36,7 +44,8 @@ class StockAnalyzer:
             st.error(f"Error fetching data for {symbol}: {str(e)}")
             return None, None
     
-    def calculate_technical_indicators(self, data):
+    @st.cache_data
+    def calculate_technical_indicators(_self, data):
         """Calculate comprehensive technical indicators using pure pandas/numpy"""
         df = data.copy()
         
@@ -88,10 +97,15 @@ class StockAnalyzer:
         high_14 = df['High'].rolling(window=14).max()
         df['Stoch_K'] = 100 * ((df['Close'] - low_14) / (high_14 - low_14))
         df['Stoch_D'] = df['Stoch_K'].rolling(window=3).mean()
+
+        # Additional Momentum Indicators (Requirement 8)
+        df['Momentum_10'] = df['Close'] - df['Close'].shift(10)
+        df['ROC_10'] = (df['Close'] - df['Close'].shift(10)) / df['Close'].shift(10) * 100
         
         return df
     
-    def prepare_ml_features(self, data):
+    @st.cache_data
+    def prepare_ml_features(_self, data):
         """Prepare features for machine learning"""
         df = data.copy()
         
@@ -113,8 +127,12 @@ class StockAnalyzer:
             df[f'Volume_mean_{window}'] = df['Volume'].rolling(window).mean()
             df[f'High_mean_{window}'] = df['High'].rolling(window).mean()
             df[f'Low_mean_{window}'] = df['Low'].rolling(window).mean()
+            # Additional Rolling Volatility (Requirement 8)
+            df[f'Volatility_{window}'] = df['Returns'].rolling(window).std()
         
-        # Price position relative to moving averages
+        # Price position relative to moving averages (Trend features - Requirement 8)
+        df['Trend_SMA20'] = np.where(df['Close'] > df['SMA_20'], 1, 0)
+        df['Trend_SMA50'] = np.where(df['Close'] > df['SMA_50'], 1, 0)
         df['Price_vs_SMA20'] = (df['Close'] - df['SMA_20']) / df['SMA_20'] * 100
         df['Price_vs_SMA50'] = (df['Close'] - df['SMA_50']) / df['SMA_50'] * 100
         
@@ -129,7 +147,7 @@ class StockAnalyzer:
         df = self.prepare_ml_features(data)
         df = df.dropna()
         
-        if len(df) < 100:  # Need minimum data
+        if len(df) < 30:  # Need minimum data
             return None
         
         # Features for prediction (excluding target-related columns)
@@ -166,13 +184,21 @@ class StockAnalyzer:
         
         self.model.fit(X_train_scaled, y_train)
         
-        # Calculate accuracy
+        # Calculate accuracy and metrics (Requirement 2)
         train_score = self.model.score(X_train_scaled, y_train)
         test_score = self.model.score(X_test_scaled, y_test)
+        
+        y_pred = self.model.predict(X_test_scaled)
+        mae = mean_absolute_error(y_test, y_pred)
+        rmse = np.sqrt(mean_squared_error(y_test, y_pred))
+        r2 = r2_score(y_test, y_pred)
         
         return {
             'train_score': train_score,
             'test_score': test_score,
+            'mae': mae,
+            'rmse': rmse,
+            'r2': r2,
             'feature_importance': dict(zip(feature_cols, self.model.feature_importances_)),
             'last_features': X.iloc[-1:],
             'feature_cols': feature_cols
@@ -187,6 +213,110 @@ class StockAnalyzer:
         prediction = self.model.predict(last_features_scaled)[0]
         
         return prediction
+
+    def forecast_prophet(self, data, days=5):
+        """Time-series forecasting using Facebook Prophet (Requirement 3)"""
+        try:
+            df_prophet = data.reset_index()
+            # Rename the first column (likely the index) to 'ds' and 'Close' to 'y'
+            # Use columns.values[0] to be safe regardless of index name
+            df_prophet = df_prophet.rename(columns={df_prophet.columns[0]: 'ds', 'Close': 'y'})
+            df_prophet = df_prophet[['ds', 'y']]
+            
+            # Ensure ds is datetime and timezone-naive
+            df_prophet['ds'] = pd.to_datetime(df_prophet['ds']).dt.tz_localize(None)
+            
+            model = Prophet(daily_seasonality=True, weekly_seasonality=True, yearly_seasonality=True)
+            model.fit(df_prophet)
+            
+            future = model.make_future_dataframe(periods=days)
+            forecast = model.predict(future)
+            
+            return forecast[['ds', 'yhat', 'yhat_lower', 'yhat_upper']].tail(days)
+        except Exception as e:
+            st.error(f"Prophet forecasting error: {str(e)}")
+            return None
+
+    def fetch_news_sentiment(self, symbol):
+        """Fetch and analyze financial news sentiment (Requirement 7)"""
+        try:
+            ticker = yf.Ticker(symbol)
+            news = ticker.news
+            
+            if not news:
+                return None
+            
+            analyzer = SentimentIntensityAnalyzer()
+            processed_news = []
+            
+            for item in news[:5]: # Analyze last 5 headlines
+                # yfinance news structure changed to nested 'content'
+                content = item.get('content', {})
+                title = content.get('title', 'No Title Available')
+                
+                # Get publisher
+                provider = content.get('provider', {})
+                publisher = provider.get('displayName', 'Unknown')
+                
+                # Get link
+                url_info = content.get('clickThroughUrl', {})
+                link = url_info.get('url', '#')
+                
+                sentiment = analyzer.polarity_scores(title)
+                blob = TextBlob(title)
+                
+                processed_news.append({
+                    'title': title,
+                    'link': link,
+                    'publisher': publisher,
+                    'sentiment': sentiment['compound'],
+                    'subjectivity': blob.sentiment.subjectivity,
+                    'category': 'Positive' if sentiment['compound'] > 0.05 else 'Negative' if sentiment['compound'] < -0.05 else 'Neutral'
+                })
+            
+            return processed_news
+        except Exception as e:
+            return None
+
+    def analyze_portfolio(self, symbols, period="1y"):
+        """Portfolio analytics and Markowitz optimization (Requirement 6)"""
+        try:
+            data = pd.DataFrame()
+            for symbol in symbols:
+                temp_data = yf.download(symbol, period=period, progress=False)['Close']
+                data[symbol] = temp_data
+            
+            returns = data.pct_change().dropna()
+            mean_returns = returns.mean()
+            cov_matrix = returns.cov()
+            
+            num_portfolios = 2000
+            results = np.zeros((3, num_portfolios))
+            weights_record = []
+            
+            for i in range(num_portfolios):
+                weights = np.random.random(len(symbols))
+                weights /= np.sum(weights)
+                weights_record.append(weights)
+                
+                portfolio_return = np.sum(mean_returns * weights) * 252
+                portfolio_std = np.sqrt(np.dot(weights.T, np.dot(cov_matrix * 252, weights)))
+                
+                results[0,i] = portfolio_return
+                results[1,i] = portfolio_std
+                results[2,i] = portfolio_return / portfolio_std # Sharpe Ratio
+                
+            return {
+                'returns': returns,
+                'mean_returns': mean_returns,
+                'cov_matrix': cov_matrix,
+                'sim_results': results,
+                'weights_record': weights_record,
+                'symbols': symbols
+            }
+        except Exception as e:
+            st.error(f"Portfolio analysis error: {str(e)}")
+            return None
     
     def generate_market_analysis(self, data, info, symbol):
         """Generate AI-powered market analysis"""
@@ -425,23 +555,34 @@ def create_performance_metrics(data, symbol):
     data['Daily_Returns'] = data['Close'].pct_change()
     data['Cumulative_Returns'] = (1 + data['Daily_Returns']).cumprod() - 1
     
-    # Performance metrics
+    # Performance metrics (Requirement 4)
     total_return = data['Cumulative_Returns'].iloc[-1] * 100
+    ann_return = ((1 + data['Cumulative_Returns'].iloc[-1])**(252/len(data)) - 1) * 100
     volatility = data['Daily_Returns'].std() * np.sqrt(252) * 100  # Annualized
     sharpe_ratio = (data['Daily_Returns'].mean() * 252) / (data['Daily_Returns'].std() * np.sqrt(252))
+    
+    # Sortino Ratio
+    downside_returns = data['Daily_Returns'][data['Daily_Returns'] < 0]
+    downside_std = downside_returns.std() * np.sqrt(252)
+    sortino_ratio = (data['Daily_Returns'].mean() * 252) / downside_std if downside_std != 0 else np.nan
+    
+    # Value at Risk (VaR 95%)
+    var_95 = np.percentile(data['Daily_Returns'].dropna(), 5) * 100
     
     max_drawdown = ((data['Close'] / data['Close'].expanding().max()) - 1).min() * 100
     
     col1, col2, col3, col4 = st.columns(4)
-    
     with col1:
         st.metric("Total Return", f"{total_return:.1f}%")
+        st.metric("Annualized Return", f"{ann_return:.1f}%")
     with col2:
         st.metric("Volatility (Ann.)", f"{volatility:.1f}%")
+        st.metric("Max Drawdown", f"{max_drawdown:.1f}%")
     with col3:
         st.metric("Sharpe Ratio", f"{sharpe_ratio:.2f}")
+        st.metric("Sortino Ratio", f"{sortino_ratio:.2f}")
     with col4:
-        st.metric("Max Drawdown", f"{max_drawdown:.1f}%")
+        st.metric("VaR (95%)", f"{var_95:.2f}%")
     
     # Cumulative returns chart
     fig = go.Figure()
@@ -467,7 +608,7 @@ def create_performance_metrics(data, symbol):
 
 # Streamlit App
 def main():
-    st.title("🚀 Professional AI Stock Market Dashboard")
+    st.title("🚀 Professional Stock Market Intelligence Platform")
     st.markdown("*Advanced technical analysis with machine learning predictions*")
     
     # Sidebar
@@ -504,10 +645,24 @@ def main():
     # Analysis options
     st.sidebar.subheader("🔧 Analysis Options")
     show_prediction = st.sidebar.checkbox("🔮 ML Price Prediction", value=True)
+    show_prophet = st.sidebar.checkbox("📈 Prophet Forecasting", value=True)
     show_technical = st.sidebar.checkbox("📈 Technical Charts", value=True)
     show_performance = st.sidebar.checkbox("📊 Performance Metrics", value=True)
     show_analysis = st.sidebar.checkbox("🧠 AI Market Analysis", value=True)
+    show_sentiment = st.sidebar.checkbox("📰 News Sentiment", value=True)
+    show_portfolio = st.sidebar.checkbox("💼 Portfolio Analytics", value=False)
     
+    if show_portfolio:
+        st.sidebar.markdown("---")
+        st.sidebar.subheader("💼 Portfolio Settings")
+        selected_symbols = st.sidebar.multiselect(
+            "Select Stocks for Portfolio:",
+            options=list(popular_stocks.values()) + [symbol],
+            default=list(popular_stocks.values())[:3]
+        )
+    else:
+        selected_symbols = [symbol]
+
     st.sidebar.markdown("---")
     
     if st.sidebar.button("🔄 Refresh Data", type="primary"):
@@ -635,7 +790,8 @@ def main():
                     )
                 
                 with pred_col2:
-                    confidence = model_info['test_score']
+                    # Explicitly get value to satisfy linter
+                    confidence = float(model_info.get('test_score', 0))
                     confidence_level = "High" if confidence > 0.8 else "Medium" if confidence > 0.6 else "Low"
                     st.metric(
                         label="🎲 Model Confidence",
@@ -643,11 +799,16 @@ def main():
                         delta=confidence_level
                     )
                 
-                # Model performance
+                # Model performance (Requirement 2)
                 st.info(f"📈 **Training Accuracy:** {model_info['train_score']:.1%} | **Test Accuracy:** {model_info['test_score']:.1%}")
+                
+                perf_col1, perf_col2, perf_col3 = st.columns(3)
+                perf_col1.metric("MAE", f"${model_info['mae']:.2f}")
+                perf_col2.metric("RMSE", f"${model_info['rmse']:.2f}")
+                perf_col3.metric("R² Score", f"{model_info['r2']:.3f}")
             else:
                 st.warning("⚠️ Insufficient data for reliable ML prediction. Need more historical data.")
-        
+
         with col2:
             if model_info:
                 # Feature importance
@@ -666,6 +827,32 @@ def main():
                 )
                 fig_importance.update_layout(height=400)
                 st.plotly_chart(fig_importance, use_container_width=True)
+
+    # Prophet Forecasting (Requirement 3)
+    if show_prophet:
+        st.divider()
+        st.subheader("📈 Time-Series Forecasting (Prophet)")
+        with st.spinner("🔮 Generating 5-day forecast..."):
+                forecast = analyzer.forecast_prophet(data)
+                
+                if forecast is not None:
+                    col1, col2 = st.columns([2, 1])
+                    
+                    with col1:
+                        fig_prophet = go.Figure()
+                        fig_prophet.add_trace(go.Scatter(x=forecast['ds'], y=forecast['yhat'], mode='lines+markers', name='Forecast', line=dict(color='#00ff88')))
+                        fig_prophet.add_trace(go.Scatter(x=forecast['ds'], y=forecast['yhat_upper'], mode='lines', line=dict(width=0), showlegend=False))
+                        fig_prophet.add_trace(go.Scatter(x=forecast['ds'], y=forecast['yhat_lower'], mode='lines', line=dict(width=0), fill='tonexty', fillcolor='rgba(0,255,136,0.2)', name='Confidence Interval'))
+                        
+                        fig_prophet.update_layout(title="5-Day Price Forecast", template='plotly_dark', height=400)
+                        st.plotly_chart(fig_prophet, use_container_width=True)
+                    
+                    with col2:
+                        st.write("### 📅 Predicted Prices")
+                        forecast_display = forecast[['ds', 'yhat']].copy()
+                        forecast_display.columns = ['Date', 'Predicted Price']
+                        forecast_display['Date'] = forecast_display['Date'].dt.strftime('%Y-%m-%d')
+                        st.dataframe(forecast_display.set_index('Date').round(2), use_container_width=True)
     
     # AI Market Analysis
     if show_analysis:
@@ -685,6 +872,71 @@ def main():
                     st.warning(insight)
             else:
                 st.info(insight)
+
+    # News Sentiment Analysis (Requirement 7)
+    if show_sentiment:
+        st.subheader("📰 Recent News Sentiment Analysis")
+        with st.spinner("🔍 Analyzing news headlines..."):
+            news_items = analyzer.fetch_news_sentiment(symbol)
+            if news_items:
+                for item in news_items:
+                    sentiment_score = item['sentiment']
+                    sentiment_color = "#00ff88" if sentiment_score > 0.05 else "#ff4444" if sentiment_score < -0.05 else "#aaaaaa"
+                    
+                    with st.expander(f"{item['category']} | {str(item['title'])[:80]}..."):
+                        col1, col2 = st.columns([3, 1])
+                        with col1:
+                            st.write(f"**Publisher:** {item['publisher']}")
+                            st.write(f"[Read full story]({item['link']})")
+                        with col2:
+                            st.markdown(f"<div style='color: {sentiment_color}; font-size: 1.5rem; font-weight: bold;'>{sentiment_score:+.2f}</div>", unsafe_allow_html=True)
+                            st.write(f"*Subjectivity:* {item['subjectivity']:.2f}")
+            else:
+                st.info("No recent news found for sentiment analysis.")
+
+    # Portfolio Analytics (Requirement 6)
+    if show_portfolio:
+        st.divider()
+        st.subheader("💼 Modern Portfolio Optimization")
+        with st.spinner("📈 Analyzing portfolio and calculating efficient frontier..."):
+            portfolio_results = analyzer.analyze_portfolio(selected_symbols, period)
+            
+            if portfolio_results:
+                col1, col2 = st.columns(2)
+                
+                with col1:
+                    st.write("### 📊 Simulated Portfolios")
+                    results_arr = np.array(portfolio_results['sim_results'])
+                    fig_frontier = go.Figure()
+                    fig_frontier.add_trace(go.Scatter(
+                        x=results_arr[1,:], 
+                        y=results_arr[0,:],
+                        mode='markers',
+                        marker=dict(color=results_arr[2,:], colorscale='Viridis', showscale=True, size=5),
+                        name='Portfolios'
+                    ))
+                    fig_frontier.update_layout(
+                        title="Efficient Frontier (Risk vs Return)",
+                        xaxis_title="Annualized Volatility (Risk)",
+                        yaxis_title="Annualized Return",
+                        template='plotly_dark'
+                    )
+                    st.plotly_chart(fig_frontier, use_container_width=True)
+                
+                with col2:
+                    st.write("### ⚖️ Optimal Weights (Max Sharpe)")
+                    max_sharpe_idx = int(np.argmax(results_arr[2,:]))
+                    optimal_weights = portfolio_results['weights_record'][max_sharpe_idx]
+                    
+                    weight_df = pd.DataFrame({
+                        'Asset': list(portfolio_results['symbols']),
+                        'Weight (%)': optimal_weights * 100
+                    })
+                    
+                    fig_weights = px.pie(weight_df, values='Weight (%)', names='Asset', 
+                                       title="Suggested Allocation", template='plotly_dark')
+                    st.plotly_chart(fig_weights, use_container_width=True)
+                    st.dataframe(weight_df.round(2), hide_index=True)
     
     # Additional Analysis Tabs
     st.markdown("---")
@@ -756,16 +1008,19 @@ def main():
             st.warning("Technical indicators not available")
     
     # Footer
-    st.markdown("---")
+    st.markdown("<br><br>", unsafe_allow_html=True)
     st.markdown(
         """
-        <div style='text-align: center; color: #666; padding: 20px;'>
-            <p>🚀 <strong>AI Stock Dashboard</strong> - Professional technical analysis with machine learning</p>
-            <p><em>⚠️ This is for educational purposes only. Not financial advice.</em></p>
-            <p>Built with ❤️ by <a href='https://erikthiart.com' target='_blank'>Erik Thiart</a></p>
-            <p>📊 Powered by <a href='https://plotly.com' target='_blank'>Plotly</a> and <a href='https://streamlit.io' target='_blank'>Streamlit</a></p>
+        <div style='text-align:center; color:#666; padding:20px'>
+        
+        🚀 <b>AI-Driven Financial Market Analytics & Prediction Platform</b>
+        
+        Machine Learning | Time-Series Forecasting | Portfolio Optimization | Financial Risk Analytics
+        
+        Built using <b>Python, Streamlit, Plotly, Scikit-Learn, Prophet, and Financial Data APIs</b>.
+        
         </div>
-        """, 
+        """,
         unsafe_allow_html=True
     )
 
